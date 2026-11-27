@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Экспресс-карточки</title>
+<link rel="icon" type="image/png" href="https://github.com/nauka-explain.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:ital,wght@1,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+
+<link rel="stylesheet" href="css/style.css">
+
+</head>
+<body class="light-theme">
+<div class="app-shell">
+
+  <div class="masthead">
+    <div class="masthead-text">
+      <h1>Экспресс-карточки</h1>
+      <p>Простые карточки для заучивания — без регистрации, за минуту</p>
+    </div>
+    <label class="theme-switch">
+      <span>☀️</span>
+      <input type="checkbox" id="theme-toggle">
+      <span class="track"></span>
+      <span>🌙</span>
+    </label>
+  </div>
+
+  <!-- ================= MENU SCREEN ================= -->
+  <section id="screen-menu" class="screen active">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="new">Новая колода</button>
+      <button class="tab-btn" data-tab="saved">Мои колоды</button>
+      <button class="tab-btn" data-tab="library">Библиотека</button>
+    </div>
+
+    <!-- NEW DECK TAB -->
+    <div class="tab-panel active" id="tab-new">
+      <div class="panel-card">
+        <div class="editor-columns">
+          <div class="editor-col">
+            <label for="termsArea">Лицевая сторона — вопросы / термины / слова</label>
+            <textarea id="termsArea" placeholder="Каждая строка — отдельная карточка&#10;Например:&#10;Дом&#10;Кот&#10;Собака"></textarea>
+            <div class="editor-col-footer">
+              <span id="termsCount">Строк: 0</span>
+              <button class="link-btn" id="pasteTermsBtn" type="button">вставить из буфера</button>
+            </div>
+          </div>
+          <div class="editor-col">
+            <label for="defsArea">Обратная сторона — ответы / переводы / определения</label>
+            <textarea id="defsArea" placeholder="Каждая строка — ответ к строке слева&#10;Например:&#10;House&#10;Cat&#10;Dog"></textarea>
+            <div class="editor-col-footer">
+              <span id="defsCount">Строк: 0</span>
+              <button class="link-btn" id="pasteDefsBtn" type="button">вставить из буфера</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hint-row" id="validationMsg">Вставьте или впишите строки в оба поля — их число должно совпадать.</div>
+
+        <details class="preview" id="previewDetails">
+          <summary>Предпросмотр колоды</summary>
+          <div id="previewBody"><div class="preview-empty">Пока нечего показать</div></div>
+        </details>
+
+        <div class="deck-name-row">
+          <input type="text" id="deckNameInput" placeholder="Название колоды (для сохранения)">
+          <button class="btn" id="saveDeckBtn" type="button">💾 Сохранить колоду</button>
+        </div>
+
+        <div class="sequence-section">
+          <p>Выберите последовательность изучения</p>
+          <div class="mode-row">
+            <button class="btn btn-primary mode-btn" id="forwardBtn" disabled>Прямая</button>
+            <button class="btn btn-primary mode-btn" id="reverseBtn" disabled>Обратная</button>
+            <button class="btn btn-primary mode-btn" id="randomBtn" disabled>Случайная</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAVED DECKS TAB -->
+    <div class="tab-panel" id="tab-saved">
+      <div class="panel-card">
+        <div class="deck-toolbar">
+          <input type="file" id="importFile" accept="application/json" style="display:none;">
+          <button class="btn btn-ghost" id="importBtn" type="button">⭱ Импорт</button>
+        </div>
+        <div class="deck-list" id="deckList"></div>
+      </div>
+    </div>
+
+    <!-- LIBRARY TAB -->
+    <div class="tab-panel" id="tab-library">
+      <div class="panel-card">
+        <div class="hint-row" style="margin-top:0;">Готовые авторские колоды канала «Поясни за науку». Формулы поддерживают LaTeX.</div>
+        <div class="library-grid" id="libraryGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= QUIZ SCREEN ================= -->
+  <section id="screen-quiz" class="screen">
+    <div class="quiz-wrap">
+      <div class="quiz-topbar">
+        <span id="quizDeckName">Колода</span>
+        <span id="progress">0/0</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%;"></div></div>
+
+      <div class="card-stage">
+        <div class="card-shadow-layer two"></div>
+        <div class="card-shadow-layer"></div>
+        <div class="flashcard" id="flashcard">
+          <div class="card-face front">
+            <div class="card-punch"></div>
+            <div class="card-rule-red"></div>
+            <div class="card-rule-blue"></div>
+            <div class="card-label">Вопрос</div>
+            <div class="card-content" id="questionContent"></div>
+            <div class="card-tap-hint" id="frontHint">нажмите карточку или Пробел, чтобы увидеть ответ</div>
+          </div>
+          <div class="card-face back">
+            <div class="card-punch"></div>
+            <div class="card-rule-red"></div>
+            <div class="card-rule-blue"></div>
+            <div class="card-label">Ответ</div>
+            <div class="card-content" id="answerContent"></div>
+            <div class="card-tap-hint" id="backHint">оцените, насколько хорошо вы знали ответ</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button id="showAnswerBtn" type="button">Показать ответ <span class="kbd">Пробел</span></button>
+      </div>
+      <div class="rating-row" id="ratingRow">
+        <button class="rating-btn red" id="redBtn" type="button">Плохо <span class="kbd">1</span></button>
+        <button class="rating-btn yellow" id="yellowBtn" type="button">Средне <span class="kbd">2</span></button>
+        <button class="rating-btn green" id="greenBtn" type="button">Хорошо <span class="kbd">3</span></button>
+      </div>
+
+      <div class="quiz-footer-row">
+        <button id="stopBtn" type="button">⏸ Завершить досрочно <span class="kbd">Esc</span></button>
+      </div>
+
+      <div class="kbd-legend">
+        <span>Показать ответ <span class="kbd">Пробел / Enter</span></span>
+        <span>Оценить <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span></span>
+        <span>Стоп <span class="kbd">Esc</span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RESULTS SCREEN ================= -->
+  <section id="screen-results" class="screen">
+    <div class="results-wrap">
+      <div class="result-buttons">
+        <button class="btn" id="repeatWeakBtn" type="button">Повтор слабых</button>
+        <button class="btn" id="repeatWeakMediumBtn" type="button">Повтор слабых и средних</button>
+        <button class="btn" id="repeatAllBtn" type="button">Повтор всех</button>
+        <button class="btn btn-primary" id="menuBtn" type="button">Стартовое меню</button>
+      </div>
+
+      <div class="stat-cards">
+        <div class="stat-card red"><div class="num" id="redNum">0</div><div class="pct" id="redPct">0%</div><div class="label">СЛАБЫЕ</div></div>
+        <div class="stat-card yellow"><div class="num" id="yellowNum">0</div><div class="pct" id="yellowPct">0%</div><div class="label">СРЕДНИЕ</div></div>
+        <div class="stat-card green"><div class="num" id="greenNum">0</div><div class="pct" id="greenPct">0%</div><div class="label">ХОРОШИЕ</div></div>
+      </div>
+
+      <details class="result-panel" open>
+        <summary>Слабые</summary>
+        <div class="items" id="redList"></div>
+      </details>
+      <details class="result-panel">
+        <summary>Средние</summary>
+        <div class="items" id="yellowList"></div>
+      </details>
+      <details class="result-panel">
+        <summary>Хорошие</summary>
+        <div class="items" id="greenList"></div>
+      </details>
+    </div>
+  </section>
+
+</div>
+
+<div class="modal-overlay" id="rulesModal">
+  <div class="modal-box">
+    <h2>Правила пользования сайтом</h2>
+    <ol>
+      <li>Материалами можно свободно делиться при указании оригинального авторства (просто не меняйте код содержимого страницы).</li>
+      <li>Для личного и некоммерческого использования.</li>
+    </ol>
+    <h3>Отказ от обязательств</h3>
+    <p>Эта и другие HTML-страницы созданы с помощью генеративных чат-ботов, автор не является профессиональным разработчиком. Всё сделано в качестве эксперимента.</p>
+    <p>Автор не несёт ответственности за возможные ошибки, сбои, потерю и утечку данных и прочие нежелательные последствия при работе с данными страницами.</p>
+    <p>Не вводите важных персональных данных, никакой защиты не предусмотрено.</p>
+    <p>Содержимое страниц и правил их использования может быть изменено или удалено в любой момент без предварительного уведомления.</p>
+    <div class="modal-close-row">
+      <button class="btn btn-primary" id="rulesModalCloseBtn" type="button">Понятно</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<footer>
+  Создано специально для частной библиотеки <a href="https://t.me/nauka_explain">Поясни за науку</a><br>
+  Создано с помощью ИИ. При использовании вы соглашаетесь <button type="button" class="footer-link" id="rulesLinkBtn">с этими правилами</button>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="decks/manifest.js"></script>
+<script src="js/library.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
