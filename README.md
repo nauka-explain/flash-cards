@@ -22,6 +22,7 @@ img/<колода>/         картинки колоды
 | `?deck=uchenye` | колода «Ученые и открытия» со списком подколод |
 | `?deck=uchenye&sub=otkrytie-uchenyj` | сразу карточки этой подколоды |
 | `...&sub=otkrytie-uchenyj&mode=random` | то же вперемешку (`forward` / `reverse` / `random`) |
+| `?deck=uchenye&sub=mix` | все подколоды вместе (только у колод с подколодами) |
 
 Id колод и подколод: `uchenye` (`uchenyj-otkrytiya`, `otkrytie-uchenyj`),
 `pribory-oge` (`pribor-naznachenie`, `pribor-princip`, `naznachenie-pribor`, `princip-pribor`),

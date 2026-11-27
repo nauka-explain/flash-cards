@@ -8,7 +8,7 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:ital,wght@1,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@1,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 
 <link rel="stylesheet" href="css/style.css">
@@ -19,8 +19,8 @@
 
   <div class="masthead">
     <div class="masthead-text">
-      <h1>Экспресс-карточки</h1>
-      <p>Простые карточки для заучивания — без регистрации, за минуту</p>
+      <h1 id="siteTitle" class="site-title" role="link" tabindex="0" title="На главную">Экспресс-карточки</h1>
+      <p>Карточки для заучивания определений, формул и переводов</p>
     </div>
     <label class="theme-switch">
       <span>☀️</span>
@@ -35,7 +35,7 @@
     <div class="tabs">
       <button class="tab-btn active" data-tab="new">Новая колода</button>
       <button class="tab-btn" data-tab="saved">Мои колоды</button>
-      <button class="tab-btn" data-tab="library">Библиотека</button>
+      <button class="tab-btn" data-tab="library">Авторские колоды</button>
     </div>
 
     <!-- NEW DECK TAB -->
@@ -117,7 +117,6 @@
         <div class="card-shadow-layer"></div>
         <div class="flashcard" id="flashcard">
           <div class="card-face front">
-            <div class="card-punch"></div>
             <div class="card-rule-red"></div>
             <div class="card-rule-blue"></div>
             <div class="card-label">Вопрос</div>
@@ -125,7 +124,6 @@
             <div class="card-tap-hint" id="frontHint">нажмите карточку или Пробел, чтобы увидеть ответ</div>
           </div>
           <div class="card-face back">
-            <div class="card-punch"></div>
             <div class="card-rule-red"></div>
             <div class="card-rule-blue"></div>
             <div class="card-label">Ответ</div>
@@ -139,9 +137,9 @@
         <button id="showAnswerBtn" type="button">Показать ответ <span class="kbd">Пробел</span></button>
       </div>
       <div class="rating-row" id="ratingRow">
-        <button class="rating-btn red" id="redBtn" type="button">Плохо <span class="kbd">1</span></button>
+        <button class="rating-btn green" id="greenBtn" type="button">Хорошо <span class="kbd">1</span></button>
         <button class="rating-btn yellow" id="yellowBtn" type="button">Средне <span class="kbd">2</span></button>
-        <button class="rating-btn green" id="greenBtn" type="button">Хорошо <span class="kbd">3</span></button>
+        <button class="rating-btn red" id="redBtn" type="button">Плохо <span class="kbd">3</span></button>
       </div>
 
       <div class="quiz-footer-row">

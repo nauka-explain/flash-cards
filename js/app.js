@@ -105,8 +105,8 @@ function fmt(str){
 // Заполняет сторону карточки: картинка (если есть) + текст
 function setFace(el, text, img){
   const len = (text || '').length;
-  el.classList.toggle('long', len > 110 && len <= 220);
-  el.classList.toggle('xlong', len > 220);
+  el.classList.toggle('long', len > 150 && len <= 280);
+  el.classList.toggle('xlong', len > 280);
   let h = '<div class="cc-inner">';
   if (img) h += `<img class="cc-img" src="${escapeHtml(img)}" alt="" draggable="false">`;
   if (text) h += `<div class="cc-text">${fmt(text)}</div>`;
@@ -350,6 +350,8 @@ importFile.addEventListener('change', () => {
    ?deck=<id>&sub=<id>&mode=   — forward | reverse | random
 ============================================================ */
 const MODES = ['forward','reverse','random'];
+const selectedSub = {};   // выбранная подколода в выпадающем списке: deckId -> subId
+const mixSub = deck => ({id:'mix', name:'Все подколоды вместе', cards: deck.subdecks.flatMap(s => s.cards)});
 
 function baseUrl(){ return location.href.split(/[?#]/)[0]; }
 
@@ -392,15 +394,9 @@ function openInEditor(name, cards){
 
 function startLibSub(deck, sub, mode){
   currentLibRef = {deck: deck.id, sub: sub.id};
+  selectedSub[deck.id] = sub.id;
   setUrl(deck.id, sub.id, mode);
   startQuiz(deck.flat ? deck.name : `${deck.name} · ${sub.name}`, sub.cards, mode);
-}
-
-function startLibAll(deck){
-  currentLibRef = {deck: deck.id};
-  setUrl(deck.id);
-  const all = deck.subdecks.flatMap(s => s.cards);
-  startQuiz(`${deck.name} · все подколоды`, all, 'random');
 }
 
 function mkBtn(cls, text, title, fn){
@@ -427,9 +423,9 @@ function subActions(deck, sub){
 
 function renderGroup(deck){
   const card = document.createElement('div');
-  card.className = 'library-card' + (deck.flat ? '' : ' wide');
+  card.className = 'library-card';
   const total = deck.subdecks.reduce((n,s) => n + s.cards.length, 0);
-  const meta = deck.flat ? `${total} карточек` : `${deck.subdecks.length} подколод · ${total} карточек`;
+  const meta = deck.flat ? `${total} карточек` : `${deck.subdecks.length} подколод · ${total} карточек всего`;
 
   const head = document.createElement('div');
   head.className = 'lib-head';
@@ -453,35 +449,42 @@ function renderGroup(deck){
   if (deck.flat){
     card.appendChild(subActions(deck, deck.subdecks[0]));
   } else {
-    const list = document.createElement('div');
-    list.className = 'lib-subs';
+    const sel = document.createElement('select');
+    sel.className = 'sub-select';
+    sel.setAttribute('aria-label', 'Подколода');
     deck.subdecks.forEach(sub => {
-      const row = document.createElement('div');
-      row.className = 'deck-row';
-      const info = document.createElement('div');
-      info.className = 'deck-info';
-      info.innerHTML = '<div class="name"></div><div class="meta"></div>';
-      info.querySelector('.name').textContent = sub.name;
-      info.querySelector('.meta').textContent = `${sub.cards.length} карточек` + (sub.description ? ' · ' + sub.description : '');
-      row.appendChild(info);
-      row.appendChild(subActions(deck, sub));
-      list.appendChild(row);
+      const o = document.createElement('option');
+      o.value = sub.id;
+      o.textContent = `${sub.name} (${sub.cards.length})`;
+      sel.appendChild(o);
     });
     if (deck.subdecks.length > 1){
-      const row = document.createElement('div');
-      row.className = 'deck-row';
-      const info = document.createElement('div');
-      info.className = 'deck-info';
-      info.innerHTML = '<div class="name">Все подколоды вместе</div><div class="meta"></div>';
-      info.querySelector('.meta').textContent = `${total} карточек, вперемешку`;
-      row.appendChild(info);
-      const box = document.createElement('div');
-      box.className = 'lib-actions';
-      box.appendChild(mkBtn('btn', '🔀 Изучать', '', () => startLibAll(deck)));
-      row.appendChild(box);
-      list.appendChild(row);
+      const o = document.createElement('option');
+      o.value = 'mix';
+      o.textContent = `Все подколоды вместе (${total})`;
+      sel.appendChild(o);
     }
-    card.appendChild(list);
+    const want = selectedSub[deck.id];
+    sel.value = [...sel.options].some(o => o.value === want) ? want : deck.subdecks[0].id;
+
+    const info = document.createElement('div');
+    info.className = 'sub-info';
+    const holder = document.createElement('div');
+
+    const refresh = () => {
+      selectedSub[deck.id] = sel.value;
+      const sub = sel.value === 'mix' ? mixSub(deck) : deck.subdecks.find(s => s.id === sel.value);
+      info.textContent = sel.value === 'mix'
+        ? `${sub.cards.length} карточек из всех подколод`
+        : `${sub.cards.length} карточек` + (sub.description ? ' · ' + sub.description : '');
+      holder.innerHTML = '';
+      holder.appendChild(subActions(deck, sub));
+    };
+    sel.addEventListener('change', refresh);
+    refresh();
+    card.appendChild(sel);
+    card.appendChild(info);
+    card.appendChild(holder);
   }
   libraryGrid.appendChild(card);
 }
@@ -496,7 +499,7 @@ async function renderLibrary(){
   if (!focusDeckId) list = await FlashLib.loadAll();
   libraryGrid.innerHTML = '';
   if (focusDeckId){
-    const back = mkBtn('btn btn-ghost lib-back', '← Вся библиотека', '', () => {
+    const back = mkBtn('btn btn-ghost lib-back', '← Все авторские колоды', '', () => {
       focusDeckId = null;
       setUrl();
       renderLibrary();
@@ -524,7 +527,7 @@ async function bootRoute(){
   focusDeckId = deck.id;
   document.querySelector('.tab-btn[data-tab="library"]').click();
   if (subId){
-    const sub = deck.subdecks.find(x => x.id === subId);
+    const sub = (subId === 'mix' && !deck.flat) ? mixSub(deck) : deck.subdecks.find(x => x.id === subId);
     if (sub) startLibSub(deck, sub, mode);
     else { toast(`Подколода «${subId}» не найдена`, 'error'); setUrl(deck.id); }
   }
@@ -598,9 +601,12 @@ function showNextQuestion(){
   progressFill.style.width = `${((currentIndex) / questions.length) * 100}%`;
 
   answerRevealed = false;
+  // сброс без анимации обратного переворота
+  flashcard.style.transition = 'none';
   flashcard.style.transform = '';
-  flashcard.classList.remove('flipped');
-  flashcard.classList.remove('leaving-red','leaving-yellow','leaving-green');
+  flashcard.classList.remove('flipped','leaving-red','leaving-yellow','leaving-green');
+  void flashcard.offsetWidth;
+  flashcard.style.transition = '';
   showAnswerBtn.style.display = 'block';
   ratingRow.classList.remove('active');
 
@@ -609,7 +615,7 @@ function showNextQuestion(){
   setFace(answerContent, cur.a, cur.aImg);
 
   flashcard.classList.add('entering');
-  setTimeout(() => flashcard.classList.remove('entering'), 300);
+  setTimeout(() => flashcard.classList.remove('entering'), 220);
 }
 
 // Клик по карточке переворачивает её в любую сторону. Кнопки оценки,
@@ -654,7 +660,7 @@ function rate(color){
       progressFill.style.width = '100%';
       showResults();
     }
-  }, 260);
+  }, 200);
 }
 redBtn.addEventListener('click', () => rate('red'));
 yellowBtn.addEventListener('click', () => rate('yellow'));
@@ -750,6 +756,30 @@ menuBtn.addEventListener('click', () => {
 });
 
 /* ============================================================
+   ЗАГОЛОВОК = «НА ГЛАВНУЮ» (без экрана статистики)
+============================================================ */
+function goHome(){
+  const siteTitle = $('siteTitle');
+  siteTitle.classList.remove('pulse');
+  void siteTitle.offsetWidth;
+  siteTitle.classList.add('pulse');
+
+  const libTab = document.querySelector('.tab-btn[data-tab="library"]');
+  const fromLib = currentLibRef !== null || libTab.classList.contains('active');
+  showScreen(screenMenu);
+  red = []; yellow = []; green = [];
+  currentLibRef = null;
+  focusDeckId = null;
+  setUrl();
+  if (fromLib) libTab.click();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+$('siteTitle').addEventListener('click', goHome);
+$('siteTitle').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); goHome(); }
+});
+
+/* ============================================================
    КЛАВИАТУРА
 ============================================================ */
 document.addEventListener('keydown', (e) => {
@@ -761,11 +791,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     toggleFlip();
   } else if (e.key === '1'){
-    rate('red');
+    rate('green');
   } else if (e.key === '2'){
     rate('yellow');
   } else if (e.key === '3'){
-    rate('green');
+    rate('red');
   } else if (e.key === 'Escape'){
     stopBtn.click();
   }
