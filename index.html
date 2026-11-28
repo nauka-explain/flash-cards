@@ -22,12 +22,18 @@
       <h1 id="siteTitle" class="site-title" role="link" tabindex="0" title="На главную">Экспресс-карточки</h1>
       <p>Карточки для заучивания определений, формул и переводов</p>
     </div>
-    <label class="theme-switch">
-      <span>☀️</span>
-      <input type="checkbox" id="theme-toggle">
-      <span class="track"></span>
-      <span>🌙</span>
-    </label>
+    <div class="head-tools">
+      <button class="ib" id="themeBtn" type="button" data-tip="Светлая / тёмная тема" aria-label="Сменить тему"></button>
+      <div class="fs-wrap">
+        <button class="ib" id="fsBtn" type="button" data-tip="Размер шрифта" aria-label="Размер шрифта" aria-expanded="false"><span class="aa">A<small>a</small></span></button>
+        <div class="fs-pop" id="fsPop" hidden>
+          <button type="button" id="fsMinus" aria-label="Уменьшить шрифт">А−</button>
+          <span class="val" id="fsVal">100%</span>
+          <button type="button" id="fsPlus" aria-label="Увеличить шрифт">А+</button>
+        </div>
+      </div>
+      <button class="ib" id="helpBtn" type="button" data-tip="Справка" aria-label="Справка">?</button>
+    </div>
   </div>
 
   <!-- ================= MENU SCREEN ================= -->
@@ -69,7 +75,7 @@
 
         <div class="deck-name-row">
           <input type="text" id="deckNameInput" placeholder="Название колоды (для сохранения)">
-          <button class="btn" id="saveDeckBtn" type="button">💾 Сохранить колоду</button>
+          <button class="btn" id="saveDeckBtn" type="button"><span data-ic="save"></span>Сохранить колоду</button>
         </div>
 
         <div class="sequence-section">
@@ -88,7 +94,7 @@
       <div class="panel-card">
         <div class="deck-toolbar">
           <input type="file" id="importFile" accept="application/json" style="display:none;">
-          <button class="btn btn-ghost" id="importBtn" type="button">⭱ Импорт</button>
+          <button class="btn btn-ghost" id="importBtn" type="button"><span data-ic="upload"></span>Импорт</button>
         </div>
         <div class="deck-list" id="deckList"></div>
       </div>
@@ -97,7 +103,7 @@
     <!-- LIBRARY TAB -->
     <div class="tab-panel" id="tab-library">
       <div class="panel-card">
-        <div class="hint-row" style="margin-top:0;">Готовые авторские колоды канала «Поясни за науку». Формулы поддерживают LaTeX.</div>
+        <div class="hint-row" style="margin-top:0;">Готовые авторские колоды канала «Поясни за науку»</div>
         <div class="library-grid" id="libraryGrid"></div>
       </div>
     </div>
@@ -110,7 +116,7 @@
         <span id="quizDeckName">Колода</span>
         <span id="progress">0/0</span>
       </div>
-      <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%;"></div></div>
+      <div class="progress-track" id="progressTrack"><span class="pf g" id="pfG"></span><span class="pf y" id="pfY"></span><span class="pf r" id="pfR"></span></div>
 
       <div class="card-stage">
         <div class="card-shadow-layer two"></div>
@@ -119,31 +125,31 @@
           <div class="card-face front">
             <div class="card-rule-red"></div>
             <div class="card-rule-blue"></div>
-            <div class="card-label">Вопрос</div>
+            <div class="card-label"><span>Вопрос</span><span class="sec-slot" id="qBadges"></span></div>
             <div class="card-content" id="questionContent"></div>
             <div class="card-tap-hint" id="frontHint">нажмите карточку или Пробел, чтобы увидеть ответ</div>
           </div>
           <div class="card-face back">
             <div class="card-rule-red"></div>
             <div class="card-rule-blue"></div>
-            <div class="card-label">Ответ</div>
+            <div class="card-label"><span>Ответ</span><span class="sec-slot" id="aBadges"></span></div>
             <div class="card-content" id="answerContent"></div>
             <div class="card-tap-hint" id="backHint">оцените, насколько хорошо вы знали ответ</div>
           </div>
         </div>
       </div>
 
-      <div class="action-row">
+      <div class="answer-zone">
         <button id="showAnswerBtn" type="button">Показать ответ <span class="kbd">Пробел</span></button>
-      </div>
-      <div class="rating-row" id="ratingRow">
-        <button class="rating-btn green" id="greenBtn" type="button">Хорошо <span class="kbd">1</span></button>
-        <button class="rating-btn yellow" id="yellowBtn" type="button">Средне <span class="kbd">2</span></button>
-        <button class="rating-btn red" id="redBtn" type="button">Плохо <span class="kbd">3</span></button>
+        <div class="rating-row" id="ratingRow">
+          <button class="rating-btn green" id="greenBtn" type="button">Хорошо <span class="kbd">1</span></button>
+          <button class="rating-btn yellow" id="yellowBtn" type="button">Средне <span class="kbd">2</span></button>
+          <button class="rating-btn red" id="redBtn" type="button">Плохо <span class="kbd">3</span></button>
+        </div>
       </div>
 
       <div class="quiz-footer-row">
-        <button id="stopBtn" type="button">⏸ Завершить досрочно <span class="kbd">Esc</span></button>
+        <button id="stopBtn" type="button"><span data-ic="flag"></span>Завершить досрочно <span class="kbd">Esc</span></button>
       </div>
 
       <div class="kbd-legend">
@@ -161,13 +167,15 @@
         <button class="btn" id="repeatWeakBtn" type="button">Повтор слабых</button>
         <button class="btn" id="repeatWeakMediumBtn" type="button">Повтор слабых и средних</button>
         <button class="btn" id="repeatAllBtn" type="button">Повтор всех</button>
+        <button class="btn" id="repeatSkippedBtn" type="button" hidden>Продолжить непройденные</button>
         <button class="btn btn-primary" id="menuBtn" type="button">Стартовое меню</button>
       </div>
 
       <div class="stat-cards">
-        <div class="stat-card red"><div class="num" id="redNum">0</div><div class="pct" id="redPct">0%</div><div class="label">СЛАБЫЕ</div></div>
-        <div class="stat-card yellow"><div class="num" id="yellowNum">0</div><div class="pct" id="yellowPct">0%</div><div class="label">СРЕДНИЕ</div></div>
         <div class="stat-card green"><div class="num" id="greenNum">0</div><div class="pct" id="greenPct">0%</div><div class="label">ХОРОШИЕ</div></div>
+        <div class="stat-card yellow"><div class="num" id="yellowNum">0</div><div class="pct" id="yellowPct">0%</div><div class="label">СРЕДНИЕ</div></div>
+        <div class="stat-card red"><div class="num" id="redNum">0</div><div class="pct" id="redPct">0%</div><div class="label">СЛАБЫЕ</div></div>
+        <div class="stat-card gray"><div class="num" id="grayNum">0</div><div class="pct" id="grayPct">0%</div><div class="label">НЕ ПРОЙДЕНО</div></div>
       </div>
 
       <details class="result-panel" open>
@@ -182,25 +190,77 @@
         <summary>Хорошие</summary>
         <div class="items" id="greenList"></div>
       </details>
+      <details class="result-panel" id="grayPanel" hidden>
+        <summary>Не пройдено</summary>
+        <div class="items" id="grayList"></div>
+      </details>
     </div>
   </section>
 
 </div>
 
+<div class="modal-overlay" id="welcomeModal">
+  <div class="modal-box wide">
+    <h2>Добро пожаловать в «Экспресс-карточки»</h2>
+    <b class="sec">Что это</b>
+    <p class="ln">Тренажёр карточек для заучивания определений, формул, терминов и переводов. Без регистрации: всё хранится только в вашем браузере.</p>
+    <b class="sec">Что внутри</b>
+    <ul>
+      <li><b>Новая колода</b> — впишите вопросы слева и ответы справа (одна строка — одна карточка) и сразу учитесь.</li>
+      <li><b>Мои колоды</b> — сохранённые вами колоды, импорт и экспорт.</li>
+      <li><b>Авторские колоды</b> — готовые наборы канала «Поясни за науку». Их можно учить по разделам, а ваш прогресс запоминается.</li>
+    </ul>
+    <b class="sec">Как заниматься</b>
+    <p class="ln">Прочитайте вопрос, постарайтесь вспомнить ответ и только потом переверните карточку. Честно оцените себя: «Хорошо», «Средне» или «Плохо». В конце будет статистика и повтор слабых карточек.</p>
+    <b class="sec">Горячие клавиши</b>
+    <div class="ln"><span class="k">Пробел</span> или <span class="k">Enter</span> — показать ответ</div>
+    <div class="ln"><span class="k">1</span> — хорошо, <span class="k">2</span> — средне, <span class="k">3</span> — плохо</div>
+    <div class="ln"><span class="k">Esc</span> — завершить досрочно и посмотреть статистику</div>
+    <div class="ln">На телефоне оценку можно поставить смахиванием карточки: влево — «Плохо», вправо — «Хорошо», вверх — «Средне»</div>
+    <b class="sec">Советы по заучиванию</b>
+    <ul>
+      <li>Сначала вспоминайте ответ, а потом переворачивайте карточку: именно усилие памяти запоминает материал.</li>
+      <li>Оценивайте строго: «Хорошо» — только если ответили уверенно и сразу.</li>
+      <li>Занимайтесь короткими подходами по 10–20 минут, но чаще.</li>
+      <li>Слабые карточки повторяйте в тот же день, а потом на следующий.</li>
+      <li>Учите в обе стороны (термин → определение и наоборот) и перемешивайте карточки, чтобы запоминать смысл, а не порядок.</li>
+    </ul>
+    <div class="vnote">Это окно можно открыть снова кнопкой «?» в шапке сайта</div>
+    <div class="modal-close-row" style="margin-top:14px;">
+      <button class="btn btn-primary" id="welcomeCloseBtn" type="button">Понятно</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="rulesModal">
-  <div class="modal-box">
-    <h2>Правила пользования сайтом</h2>
-    <ol>
-      <li>Материалами можно свободно делиться при указании оригинального авторства (просто не меняйте код содержимого страницы).</li>
-      <li>Для личного и некоммерческого использования.</li>
-    </ol>
-    <h3>Отказ от обязательств</h3>
-    <p>Эта и другие HTML-страницы созданы с помощью генеративных чат-ботов, автор не является профессиональным разработчиком. Всё сделано в качестве эксперимента.</p>
-    <p>Автор не несёт ответственности за возможные ошибки, сбои, потерю и утечку данных и прочие нежелательные последствия при работе с данными страницами.</p>
-    <p>Не вводите важных персональных данных, никакой защиты не предусмотрено.</p>
-    <p>Содержимое страниц и правил их использования может быть изменено или удалено в любой момент без предварительного уведомления.</p>
+  <div class="modal-box wide">
+    <h2>Правила пользования</h2>
+    <div class="tos">
+      <b class="sec">Назначение</b>
+      <p>Инструмент представляет собой учебные карточки для заучивания определений, формул, терминов и переводов. Он не заменяет учебник и занятия с преподавателем.</p>
+      <b class="sec">Правила использования</b>
+      <p>Инструмент можно использовать бесплатно для личного учебного применения и на занятиях. Запрещается копировать и распространять код, графику и тексты инструмента, а также авторские колоды, выдавать их за собственные, использовать инструмент в коммерческих целях, автоматически собирать его содержимое и применять его способами, нарушающими закон.</p>
+      <b class="sec">Защита авторских прав</b>
+      <p>Код, графическое оформление, анимации и интерфейс инструмента, а также тексты и изображения авторских колод являются объектами авторского права и принадлежат правообладателю: частной библиотеке «Поясни за науку». Любое использование за пределами личного учебного применения допускается только с письменного разрешения правообладателя. Колоды, созданные вами, остаются вашими.</p>
+      <b class="sec">Обработка данных</b>
+      <p>Инструмент работает в вашем браузере. Созданные вами колоды, черновик, оценки карточек в авторских колодах и настройки (тема, размер шрифта, приветствие) хранятся только локально в браузере и не передаются на сервер. При очистке данных браузера они будут удалены. Персональные данные инструмент не собирает; сторонние сервисы используются только для загрузки шрифта заголовка и библиотеки формул.</p>
+      <b class="sec">Отказ от обязательств</b>
+      <p>Инструмент предоставляется «как есть», без гарантий точности содержимого, бесперебойной работы и сохранности данных. Правообладатель не несёт ответственности за результаты экзаменов, возможный ущерб и последствия использования инструмента. Не вводите важных персональных данных: никакой защиты не предусмотрено. Правила могут быть изменены без предварительного уведомления.</p>
+      <p>По всем вопросам ищите информацию в телеграм-канале <a href="https://t.me/nauka_explain" target="_blank" rel="noopener">Поясни за науку</a></p>
+    </div>
     <div class="modal-close-row">
       <button class="btn btn-primary" id="rulesModalCloseBtn" type="button">Понятно</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal-box">
+    <h2 id="confirmTitle">Подтвердите действие</h2>
+    <div id="confirmBody"></div>
+    <div class="modal-close-row" style="margin-top:14px;">
+      <button class="btn btn-ghost" id="confirmOk" type="button">Да</button>
+      <button class="btn btn-primary" id="confirmCancel" type="button">Отмена</button>
     </div>
   </div>
 </div>
@@ -208,8 +268,9 @@
 <div class="toast-stack" id="toastStack"></div>
 
 <footer>
-  Создано специально для частной библиотеки <a href="https://t.me/nauka_explain">Поясни за науку</a><br>
-  Создано с помощью ИИ. При использовании вы соглашаетесь <button type="button" class="footer-link" id="rulesLinkBtn">с этими правилами</button>
+  <div>Разработано специально для частной библиотеки</div>
+  <div><a class="big" href="https://t.me/nauka_explain" target="_blank" rel="noopener">Поясни за науку</a></div>
+  <div>При использовании инструмента вы соглашаетесь с <button type="button" class="footer-link" id="rulesLinkBtn"><em>правилами пользования</em></button></div>
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>

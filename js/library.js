@@ -15,6 +15,10 @@ window.FlashLib = (function(){
     }
     d.subdecks.forEach(s => {
       if (!s.id) throw new Error('У подколоды в «' + d.id + '» нет id');
+      s.cards.forEach(c => {
+        if (c.tags === undefined && c.tag !== undefined) c.tags = [c.tag];
+        if (typeof c.tags === 'string') c.tags = [c.tags];
+      });
     });
     return d;
   }
@@ -47,5 +51,7 @@ window.FlashLib = (function(){
     return Promise.all(manifest.map(e => load(e.id))).then(list => list.filter(Boolean));
   }
 
-  return {register, load, loadAll};
+  const get = id => registry[id] || null;
+
+  return {register, load, loadAll, get};
 })();

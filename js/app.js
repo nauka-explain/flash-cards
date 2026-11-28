@@ -17,6 +17,8 @@ let red = [], yellow = [], green = [];
 let quizMode = '';
 let currentDeckLabel = '';
 let focusDeckId = null;   // колода, открытая по ссылке ?deck=...
+let passRating = {};      // оценки текущего подхода: id -> red|yellow|green
+let quizMeta = {deckId:null, sections:[]};
 let currentLibRef = null; // откуда запущена викторина (из библиотеки или нет)
 
 const STORAGE_DECKS = 'flashcards_decks_v2';
@@ -37,29 +39,89 @@ const forwardBtn = $('forwardBtn'), reverseBtn = $('reverseBtn'), randomBtn = $(
 
 const screenMenu = $('screen-menu'), screenQuiz = $('screen-quiz'), screenResults = $('screen-results');
 const quizDeckNameEl = $('quizDeckName');
-const progress = $('progress'), progressFill = $('progressFill');
+const progress = $('progress');
+const pfG = $('pfG'), pfY = $('pfY'), pfR = $('pfR');
 const flashcard = $('flashcard');
 const questionContent = $('questionContent'), answerContent = $('answerContent');
 const showAnswerBtn = $('showAnswerBtn'), ratingRow = $('ratingRow');
 const redBtn = $('redBtn'), yellowBtn = $('yellowBtn'), greenBtn = $('greenBtn');
 const stopBtn = $('stopBtn');
 
-const redNum=$('redNum'),yellowNum=$('yellowNum'),greenNum=$('greenNum');
-const redPct=$('redPct'),yellowPct=$('yellowPct'),greenPct=$('greenPct');
-const redList=$('redList'),yellowList=$('yellowList'),greenList=$('greenList');
-const repeatWeakBtn=$('repeatWeakBtn'), repeatWeakMediumBtn=$('repeatWeakMediumBtn'), repeatAllBtn=$('repeatAllBtn'), menuBtn=$('menuBtn');
+const redNum=$('redNum'),yellowNum=$('yellowNum'),greenNum=$('greenNum'),grayNum=$('grayNum');
+const redPct=$('redPct'),yellowPct=$('yellowPct'),greenPct=$('greenPct'),grayPct=$('grayPct');
+const redList=$('redList'),yellowList=$('yellowList'),greenList=$('greenList'),grayList=$('grayList');
+const repeatWeakBtn=$('repeatWeakBtn'), repeatWeakMediumBtn=$('repeatWeakMediumBtn'), repeatAllBtn=$('repeatAllBtn'), repeatSkippedBtn=$('repeatSkippedBtn'), menuBtn=$('menuBtn');
 
-const themeToggle = $('theme-toggle');
+const themeBtn = $('themeBtn'), fsBtn = $('fsBtn'), fsPop = $('fsPop'), fsVal = $('fsVal'), fsMinus = $('fsMinus'), fsPlus = $('fsPlus');
 const deckList = $('deckList');
 const libraryGrid = $('libraryGrid');
 const cardStage = document.querySelector('.card-stage');
 const importBtn = $('importBtn'), importFile = $('importFile');
 
-const rulesModal = $('rulesModal');
-$('rulesLinkBtn').addEventListener('click', () => rulesModal.classList.add('open'));
-$('rulesModalCloseBtn').addEventListener('click', () => rulesModal.classList.remove('open'));
-rulesModal.addEventListener('click', (e) => { if (e.target === rulesModal) rulesModal.classList.remove('open'); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') rulesModal.classList.remove('open'); });
+/* ============================================================
+   ОКНА: приветствие, правила, подтверждение
+============================================================ */
+const welcomeModal = $('welcomeModal'), rulesModal = $('rulesModal'), confirmModal = $('confirmModal');
+const modals = [welcomeModal, rulesModal, confirmModal];
+const WELCOME_KEY = 'flashcards_welcomed_v1';
+let confirmResolve = null;
+
+const anyModalOpen = () => modals.some(m => m.classList.contains('open'));
+function openModal(m){ m.classList.add('open'); }
+function markWelcomed(){ try{ localStorage.setItem(WELCOME_KEY, '1'); }catch(e){} }
+function finishConfirm(v){
+  const r = confirmResolve;
+  confirmResolve = null;
+  confirmModal.classList.remove('open');
+  if (r) r(v);
+}
+function closeModal(m){
+  if (m === confirmModal){ finishConfirm(false); return; }
+  m.classList.remove('open');
+  if (m === welcomeModal) markWelcomed();
+}
+function confirmDialog({title, html, ok = 'Да', cancel = 'Отмена'}){
+  return new Promise(resolve => {
+    $('confirmTitle').textContent = title;
+    $('confirmBody').innerHTML = html;
+    $('confirmOk').textContent = ok;
+    $('confirmCancel').textContent = cancel;
+    confirmResolve = resolve;
+    openModal(confirmModal);
+    $('confirmCancel').focus();
+  });
+}
+$('confirmOk').addEventListener('click', () => finishConfirm(true));
+$('confirmCancel').addEventListener('click', () => finishConfirm(false));
+$('rulesLinkBtn').addEventListener('click', () => openModal(rulesModal));
+$('rulesModalCloseBtn').addEventListener('click', () => closeModal(rulesModal));
+$('welcomeCloseBtn').addEventListener('click', () => closeModal(welcomeModal));
+$('helpBtn').addEventListener('click', () => openModal(welcomeModal));
+modals.forEach(m => m.addEventListener('click', (e) => { if (e.target === m) closeModal(m); }));
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const open = modals.find(m => m.classList.contains('open'));
+  if (open){ e.preventDefault(); closeModal(open); }
+  else if (!fsPop.hidden){ e.preventDefault(); fsPop.hidden = true; fsBtn.setAttribute('aria-expanded','false'); }
+});
+
+/* ============================================================
+   ИКОНКИ (SVG, цвет берут от текста кнопки)
+============================================================ */
+const svgIcon = body => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const ICON = {
+  link: svgIcon('<path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/>'),
+  edit: svgIcon('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  shuffle: svgIcon('<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>'),
+  trash: svgIcon('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
+  download: svgIcon('<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
+  upload: svgIcon('<path d="M12 21V9"/><path d="M7 14l5-5 5 5"/><path d="M5 3h14"/>'),
+  save: svgIcon('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>'),
+  reset: svgIcon('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>'),
+  flag: svgIcon('<path d="M4 22V4"/><path d="M4 4h13l-2 4 2 4H4"/>'),
+  sun: svgIcon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>').replace('width="18" height="18"','width="20" height="20"'),
+  moon: svgIcon('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>').replace('width="18" height="18"','width="20" height="20"')
+};
 
 /* ============================================================
    УТИЛИТЫ
@@ -158,9 +220,26 @@ function saveDraft(){
 /* ============================================================
    ВКЛАДКИ / ЭКРАНЫ
 ============================================================ */
+const SITE = 'Экспресс-карточки';
+// Название вкладки: сначала колода (в вкладке видны первые ~20 символов), затем сайт.
+// Если название из одного слова, добавляем пояснение «Колода «…»».
+function titleLabel(s){
+  s = (s || '').trim();
+  return /\s/.test(s) ? s : `Колода «${s}»`;
+}
+function updateTitle(){
+  let t;
+  if (screenQuiz.classList.contains('active')) t = `${titleLabel(currentDeckLabel)} — ${SITE}`;
+  else if (screenResults.classList.contains('active')) t = `Итоги: ${titleLabel(currentDeckLabel)} — ${SITE}`;
+  else if (focusDeckId && FlashLib.get(focusDeckId)) t = `${FlashLib.get(focusDeckId).name} — ${SITE}`;
+  else t = `${SITE} — карточки для заучивания`;
+  document.title = t;
+}
+
 function showScreen(name){
   [screenMenu, screenQuiz, screenResults].forEach(s => s.classList.remove('active'));
   name.classList.add('active');
+  updateTitle();
 }
 
 document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -278,9 +357,9 @@ function renderDeckList(){
         <button class="btn" data-act="forward">Прямая</button>
         <button class="btn" data-act="reverse">Обратная</button>
         <button class="btn" data-act="random">Случайная</button>
-        <button class="btn-icon" data-act="rename" title="Переименовать">✎</button>
-        <button class="btn-icon" data-act="export" title="Экспорт в файл">⭳</button>
-        <button class="btn-icon" data-act="delete" title="Удалить">🗑</button>
+        <button class="btn-icon" data-act="rename" data-tip="Переименовать" aria-label="Переименовать">${ICON.edit}</button>
+        <button class="btn-icon" data-act="export" data-tip="Экспорт в файл" aria-label="Экспорт в файл">${ICON.download}</button>
+        <button class="btn-icon" data-act="delete" data-tip="Удалить" aria-label="Удалить">${ICON.trash}</button>
       </div>`;
     row.querySelector('.name').textContent = d.name;
     row.querySelector('[data-act="forward"]').addEventListener('click', () => startQuizFromDeck(d, 'forward'));
@@ -296,8 +375,9 @@ function renderDeckList(){
       }
     });
     row.querySelector('[data-act="export"]').addEventListener('click', () => exportDeck(d));
-    row.querySelector('[data-act="delete"]').addEventListener('click', () => {
-      if (confirm(`Удалить колоду «${d.name}»? Это действие необратимо.`)){
+    row.querySelector('[data-act="delete"]').addEventListener('click', async () => {
+      const ok = await confirmDialog({title:'Удалить колоду?', html:`<p>Колода «${escapeHtml(d.name)}» будет удалена. Это действие необратимо.</p>`, ok:'Удалить', cancel:'Отмена'});
+      if (ok){
         delete decks[id];
         saveDecks();
         renderDeckList();
@@ -344,28 +424,59 @@ importFile.addEventListener('change', () => {
 });
 
 /* ============================================================
-   БИБЛИОТЕКА + ССЫЛКИ НА КОЛОДЫ
-   ?deck=<id>                  — открыть авторскую колоду (список подколод)
-   ?deck=<id>&sub=<id>         — сразу начать подколоду
-   ?deck=<id>&sub=<id>&mode=   — forward | reverse | random
+   ПРОГРЕСС (сохраняется в браузере, только для авторских колод)
+   progressDB[deckId][subId][ключ карточки] = 'g' | 'y' | 'r'
+============================================================ */
+const STORAGE_PROGRESS = 'flashcards_progress_v1';
+let progressDB = {};
+function loadProgress(){
+  try{ progressDB = JSON.parse(localStorage.getItem(STORAGE_PROGRESS) || '{}') || {}; }
+  catch(e){ progressDB = {}; }
+}
+function saveProgress(){
+  try{ localStorage.setItem(STORAGE_PROGRESS, JSON.stringify(progressDB)); }catch(e){}
+}
+function hashStr(s){
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+const cardKey = c => hashStr(String(c.q) + '\u0001' + String(c.a));
+function getRating(deckId, sid, key){
+  const d = progressDB[deckId];
+  return (d && d[sid] && d[sid][key]) || null;
+}
+function setRating(deckId, sid, key, v){
+  if (!progressDB[deckId]) progressDB[deckId] = {};
+  if (!progressDB[deckId][sid]) progressDB[deckId][sid] = {};
+  progressDB[deckId][sid][key] = v;
+  saveProgress();
+}
+
+/* ============================================================
+   АВТОРСКИЕ КОЛОДЫ + ССЫЛКИ
+   ?deck=<id>                          — страница колоды
+   ?deck=<id>&sub=<id>                 — сразу карточки подколоды (sub=mix — все вместе)
+   ?deck=<id>&sub=<id>&section=a,b     — только выбранные разделы
+   ...&mode=forward|reverse|random     — порядок
 ============================================================ */
 const MODES = ['forward','reverse','random'];
-const selectedSub = {};   // выбранная подколода в выпадающем списке: deckId -> subId
-const mixSub = deck => ({id:'mix', name:'Все подколоды вместе', cards: deck.subdecks.flatMap(s => s.cards)});
+const selTags = {};   // deckId -> [id разделов]; пусто = все разделы
+const mixSub = {id:'mix', name:'Все подколоды вместе', description:''};
 
 function baseUrl(){ return location.href.split(/[?#]/)[0]; }
 
-function buildLink(deckId, subId, mode){
-  const p = new URLSearchParams();
-  if (deckId) p.set('deck', deckId);
-  if (deckId && subId) p.set('sub', subId);
-  if (deckId && subId && mode && mode !== 'forward') p.set('mode', mode);
-  const q = p.toString();
-  return baseUrl() + (q ? '?' + q : '');
+function buildLink(deckId, subId, mode, tags){
+  const parts = [];
+  if (deckId) parts.push('deck=' + encodeURIComponent(deckId));
+  if (deckId && subId) parts.push('sub=' + encodeURIComponent(subId));
+  if (deckId && subId && tags && tags.length) parts.push('section=' + tags.map(encodeURIComponent).join(','));
+  if (deckId && subId && mode && mode !== 'forward') parts.push('mode=' + mode);
+  return baseUrl() + (parts.length ? '?' + parts.join('&') : '');
 }
 
-function setUrl(deckId, subId, mode){
-  try{ history.replaceState(null, '', buildLink(deckId, subId, mode)); }catch(e){ /* file:// */ }
+function setUrl(deckId, subId, mode, tags){
+  try{ history.replaceState(null, '', buildLink(deckId, subId, mode, tags)); }catch(e){ /* file:// */ }
 }
 
 async function copyLink(url){
@@ -376,8 +487,6 @@ async function copyLink(url){
     prompt('Скопируйте ссылку:', url);
   }
 }
-
-const hasImages = sub => sub.cards.some(c => c.qImg || c.aImg);
 
 function flatLine(s){
   return String(s).replace(/^• /,'').replace(/\n• /g,'; ').replace(/\n/g,' ');
@@ -392,105 +501,205 @@ function openInEditor(name, cards){
   toast('Колода загружена в редактор');
 }
 
-function startLibSub(deck, sub, mode){
-  currentLibRef = {deck: deck.id, sub: sub.id};
-  selectedSub[deck.id] = sub.id;
-  setUrl(deck.id, sub.id, mode);
-  startQuiz(deck.flat ? deck.name : `${deck.name} · ${sub.name}`, sub.cards, mode);
+const secById = (deck, id) => (deck.sections || []).find(s => s.id === id);
+
+// все карточки подколоды (или всех подколод) с ключами для прогресса
+function cardsFor(deck, sub){
+  const subs = sub.id === 'mix' ? deck.subdecks : [sub];
+  const out = [];
+  subs.forEach(s => s.cards.forEach(c => out.push({...c, sid:s.id, key:cardKey(c)})));
+  return out;
+}
+// с учётом выбранных разделов
+function visibleCards(deck, sub){
+  const all = cardsFor(deck, sub);
+  const sel = selTags[deck.id] || [];
+  return sel.length ? all.filter(c => (c.tags || []).some(t => sel.includes(t))) : all;
+}
+function statsOf(deck, cards){
+  let g = 0, y = 0, r = 0;
+  cards.forEach(c => {
+    const v = getRating(deck.id, c.sid, c.key);
+    if (v === 'g') g++; else if (v === 'y') y++; else if (v === 'r') r++;
+  });
+  return {g, y, r, n:cards.length, seen:g + y + r};
+}
+function hasProgress(deck, sub){
+  const subs = sub.id === 'mix' ? deck.subdecks : [sub];
+  return subs.some(s => progressDB[deck.id] && progressDB[deck.id][s.id] && Object.keys(progressDB[deck.id][s.id]).length);
 }
 
-function mkBtn(cls, text, title, fn){
+function startLib(deck, sub, mode, opts){
+  opts = opts || {};
+  let cards = visibleCards(deck, sub);
+  if (opts.weak) cards = cards.filter(c => ['r','y'].includes(getRating(deck.id, c.sid, c.key)));
+  if (!cards.length){ toast('Нет подходящих карточек', 'error'); return; }
+  const tags = selTags[deck.id] || [];
+  currentLibRef = {deck: deck.id, sub: sub.id};
+  setUrl(deck.id, sub.id, mode, tags);
+  const secLabels = tags.map(id => (secById(deck, id) || {}).label).filter(Boolean);
+  const label = [deck.name, deck.flat ? null : sub.name, secLabels.length ? secLabels.join(', ') : null, opts.weak ? 'слабые' : null]
+    .filter(Boolean).join(' · ');
+  startQuiz(label, cards, mode, {deckId: deck.id, sections: deck.sections || []});
+}
+
+function mkBtn(cls, html, fn){
   const b = document.createElement('button');
   b.type = 'button';
   b.className = cls;
-  b.textContent = text;
-  if (title) b.title = title;
+  b.innerHTML = html;
   b.addEventListener('click', fn);
   return b;
 }
+function iconBtn(name, tip, fn, act){
+  const b = mkBtn('btn-icon', ICON[name], fn);
+  b.setAttribute('data-tip', tip);
+  b.setAttribute('aria-label', tip);
+  if (act) b.dataset.act = act;
+  return b;
+}
 
-function subActions(deck, sub){
-  const box = document.createElement('div');
-  box.className = 'lib-actions';
-  box.appendChild(mkBtn('btn btn-primary', 'Изучать →', '', () => startLibSub(deck, sub, 'forward')));
-  box.appendChild(mkBtn('btn', 'Вперемешку', '', () => startLibSub(deck, sub, 'random')));
-  if (!hasImages(sub)){
-    box.appendChild(mkBtn('btn-icon', '✎', 'Открыть в редакторе', () => openInEditor(sub.name, sub.cards)));
+async function resetProgress(deck, sub, onDone){
+  const what = (sub.id === 'mix' || deck.flat) ? deck.name : `${deck.name} · ${sub.name}`;
+  const ok = await confirmDialog({
+    title: 'Сбросить прогресс?',
+    html: `<p>Оценки карточек в «${escapeHtml(what)}» будут удалены. Это действие необратимо.</p>`,
+    ok: 'Сбросить', cancel: 'Отмена'
+  });
+  if (!ok) return;
+  const subs = sub.id === 'mix' ? deck.subdecks : [sub];
+  subs.forEach(s => { if (progressDB[deck.id]) delete progressDB[deck.id][s.id]; });
+  saveProgress();
+  onDone();
+  toast('Прогресс сброшен');
+}
+
+function buildRow(deck, sub, onChange){
+  const cards = visibleCards(deck, sub);
+  const st = statsOf(deck, cards);
+  const hasImg = cards.some(c => c.qImg || c.aImg);
+
+  const row = document.createElement('div');
+  row.className = 'sub-row';
+
+  const main = document.createElement('div');
+  if (!deck.flat){
+    const name = document.createElement('div');
+    name.className = 'sub-name';
+    name.textContent = sub.name;
+    main.appendChild(name);
   }
-  box.appendChild(mkBtn('btn-icon', '🔗', 'Скопировать ссылку на эту колоду', () => copyLink(buildLink(deck.id, sub.id))));
-  return box;
+  const meta = document.createElement('div');
+  meta.className = 'sub-meta';
+  const bits = [cards.length ? `${cards.length} карточек` : 'нет карточек в выбранных разделах'];
+  if (st.seen) bits.push(`изучено ${st.seen}`);
+  if (sub.description) bits.push(sub.description);
+  meta.textContent = bits.join(' · ');
+  main.appendChild(meta);
+  if (st.seen){
+    const bar = document.createElement('div');
+    bar.className = 'sub-bar';
+    bar.title = `Хорошо: ${st.g} · Средне: ${st.y} · Слабо: ${st.r} · Не изучено: ${st.n - st.seen}`;
+    ['g','y','r'].forEach(k => {
+      const s = document.createElement('span');
+      s.className = k;
+      s.style.width = (st[k] / st.n * 100) + '%';
+      bar.appendChild(s);
+    });
+    main.appendChild(bar);
+  }
+  row.appendChild(main);
+
+  const act = document.createElement('div');
+  act.className = 'lib-actions';
+  const go = mkBtn('btn btn-primary', 'Изучать', () => startLib(deck, sub, 'forward'));
+  go.disabled = !cards.length;
+  act.appendChild(go);
+  const sh = iconBtn('shuffle', 'Вперемешку', () => startLib(deck, sub, 'random'));
+  sh.disabled = !cards.length;
+  act.appendChild(sh);
+  const weak = st.r + st.y;
+  if (weak) act.appendChild(mkBtn('btn btn-warn', `Слабые · ${weak}`, () => startLib(deck, sub, 'random', {weak:true})));
+  if (!hasImg && cards.length) act.appendChild(iconBtn('edit', 'Открыть в редакторе', () => openInEditor(sub.id === 'mix' || deck.flat ? deck.name : sub.name, cards)));
+  act.appendChild(iconBtn('link', 'Скопировать ссылку', () => copyLink(buildLink(deck.id, sub.id, null, selTags[deck.id] || []))));
+  if (hasProgress(deck, sub)) act.appendChild(iconBtn('reset', 'Сбросить прогресс', () => resetProgress(deck, sub, onChange), 'reset'));
+  row.appendChild(act);
+  return row;
+}
+
+function toggleSection(deck, id){
+  const all = (deck.sections || []).map(s => s.id);
+  const cur = selTags[deck.id] || [];
+  let next;
+  if (cur.length === 0) next = [id];
+  else if (cur.includes(id)) next = cur.filter(x => x !== id);
+  else next = [...cur, id];
+  if (next.length === all.length) next = [];
+  selTags[deck.id] = next;
 }
 
 function renderGroup(deck){
   const card = document.createElement('div');
   card.className = 'library-card';
-  const total = deck.subdecks.reduce((n,s) => n + s.cards.length, 0);
-  const meta = deck.flat ? `${total} карточек` : `${deck.subdecks.length} подколод · ${total} карточек всего`;
 
   const head = document.createElement('div');
   head.className = 'lib-head';
   const h = document.createElement('h3');
   h.textContent = deck.name;
   head.appendChild(h);
-  if (!deck.flat){
-    head.appendChild(mkBtn('btn-icon', '🔗', 'Скопировать ссылку на колоду', () => copyLink(buildLink(deck.id))));
-  }
+  head.appendChild(iconBtn('link', 'Скопировать ссылку на колоду', () => copyLink(buildLink(deck.id))));
   card.appendChild(head);
 
   const p = document.createElement('p');
   p.textContent = deck.description || '';
   card.appendChild(p);
 
-  const m = document.createElement('div');
-  m.className = 'meta';
-  m.textContent = meta;
-  card.appendChild(m);
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  card.appendChild(meta);
 
-  if (deck.flat){
-    card.appendChild(subActions(deck, deck.subdecks[0]));
-  } else {
-    const sel = document.createElement('select');
-    sel.className = 'sub-select';
-    sel.setAttribute('aria-label', 'Подколода');
-    deck.subdecks.forEach(sub => {
-      const o = document.createElement('option');
-      o.value = sub.id;
-      o.textContent = `${sub.name} (${sub.cards.length})`;
-      sel.appendChild(o);
-    });
-    if (deck.subdecks.length > 1){
-      const o = document.createElement('option');
-      o.value = 'mix';
-      o.textContent = `Все подколоды вместе (${total})`;
-      sel.appendChild(o);
+  const chips = document.createElement('div');
+  chips.className = 'sections';
+  card.appendChild(chips);
+
+  const list = document.createElement('div');
+  list.className = 'subs';
+  card.appendChild(list);
+
+  const refresh = () => {
+    const sel = selTags[deck.id] || [];
+    const shown = deck.subdecks.reduce((n, s) => n + visibleCards(deck, s).length, 0);
+    const total = deck.subdecks.reduce((n, s) => n + s.cards.length, 0);
+    const base = deck.flat ? `${shown} карточек` : `${deck.subdecks.length} подколод · ${shown} карточек`;
+    meta.textContent = sel.length ? `${base} (выбрано из ${total})` : base;
+
+    chips.innerHTML = '';
+    chips.hidden = !(deck.sections && deck.sections.length);
+    if (deck.sections && deck.sections.length){
+      const lab = document.createElement('span');
+      lab.className = 'sec-label';
+      lab.textContent = 'Разделы:';
+      chips.appendChild(lab);
+      const all = mkBtn('chip all' + (sel.length ? '' : ' on'), 'Все', () => { selTags[deck.id] = []; refresh(); });
+      chips.appendChild(all);
+      deck.sections.forEach(s => {
+        const c = mkBtn('chip' + (sel.includes(s.id) ? ' on' : ''), `<i></i>${escapeHtml(s.label)}`, () => { toggleSection(deck, s.id); refresh(); });
+        c.style.setProperty('--c', s.color);
+        c.setAttribute('aria-pressed', sel.includes(s.id) ? 'true' : 'false');
+        chips.appendChild(c);
+      });
     }
-    const want = selectedSub[deck.id];
-    sel.value = [...sel.options].some(o => o.value === want) ? want : deck.subdecks[0].id;
 
-    const info = document.createElement('div');
-    info.className = 'sub-info';
-    const holder = document.createElement('div');
-
-    const refresh = () => {
-      selectedSub[deck.id] = sel.value;
-      const sub = sel.value === 'mix' ? mixSub(deck) : deck.subdecks.find(s => s.id === sel.value);
-      info.textContent = sel.value === 'mix'
-        ? `${sub.cards.length} карточек из всех подколод`
-        : `${sub.cards.length} карточек` + (sub.description ? ' · ' + sub.description : '');
-      holder.innerHTML = '';
-      holder.appendChild(subActions(deck, sub));
-    };
-    sel.addEventListener('change', refresh);
-    refresh();
-    card.appendChild(sel);
-    card.appendChild(info);
-    card.appendChild(holder);
-  }
+    list.innerHTML = '';
+    deck.subdecks.forEach(sub => list.appendChild(buildRow(deck, sub, refresh)));
+    if (deck.subdecks.length > 1) list.appendChild(buildRow(deck, mixSub, refresh));
+  };
+  refresh();
   libraryGrid.appendChild(card);
 }
 
 async function renderLibrary(){
-  libraryGrid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">Загрузка колод…</div>';
+  libraryGrid.innerHTML = '<div class="empty-state">Загрузка колод…</div>';
   let list = [];
   if (focusDeckId){
     const d = await FlashLib.load(focusDeckId);
@@ -499,18 +708,18 @@ async function renderLibrary(){
   if (!focusDeckId) list = await FlashLib.loadAll();
   libraryGrid.innerHTML = '';
   if (focusDeckId){
-    const back = mkBtn('btn btn-ghost lib-back', '← Все авторские колоды', '', () => {
+    libraryGrid.appendChild(mkBtn('btn btn-ghost lib-back', 'Все авторские колоды', () => {
       focusDeckId = null;
       setUrl();
       renderLibrary();
-    });
-    libraryGrid.appendChild(back);
+    }));
   }
   if (list.length === 0){
-    libraryGrid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">Колод пока нет</div>';
+    libraryGrid.innerHTML = '<div class="empty-state">Колод пока нет</div>';
     return;
   }
   list.forEach(renderGroup);
+  updateTitle();
 }
 
 async function bootRoute(){
@@ -524,11 +733,15 @@ async function bootRoute(){
     setUrl();
     return;
   }
+  const secParam = p.get('section');
+  if (secParam){
+    selTags[deck.id] = secParam.split(',').map(s => s.trim()).filter(id => secById(deck, id));
+  }
   focusDeckId = deck.id;
   document.querySelector('.tab-btn[data-tab="library"]').click();
   if (subId){
-    const sub = (subId === 'mix' && !deck.flat) ? mixSub(deck) : deck.subdecks.find(x => x.id === subId);
-    if (sub) startLibSub(deck, sub, mode);
+    const sub = (subId === 'mix' && !deck.flat) ? mixSub : deck.subdecks.find(x => x.id === subId);
+    if (sub) startLib(deck, sub, mode);
     else { toast(`Подколода «${subId}» не найдена`, 'error'); setUrl(deck.id); }
   }
 }
@@ -536,9 +749,10 @@ async function bootRoute(){
 /* ============================================================
    ЗАПУСК ВИКТОРИНЫ
 ============================================================ */
-function startQuiz(label, cards, mode){
+function startQuiz(label, cards, mode, meta){
   currentDeckLabel = label || 'Колода';
-  originalQuestions = cards.map((c,i) => ({id:i, q:c.q, a:c.a, qImg:c.qImg, aImg:c.aImg}));
+  quizMeta = meta || {deckId:null, sections:[]};
+  originalQuestions = cards.map((c,i) => ({id:i, q:c.q, a:c.a, qImg:c.qImg, aImg:c.aImg, tags:c.tags || [], sid:c.sid, key:c.key}));
   runQuiz(mode, 'all');
 }
 
@@ -567,6 +781,9 @@ function runQuiz(mode, filter){
 
   if (filter === 'weak'){
     questions = questions.filter(q => red.includes(q.id));
+  } else if (filter === 'skipped'){
+    const rated = new Set([...red, ...yellow, ...green]);
+    questions = questions.filter(q => !rated.has(q.id));
   } else if (filter === 'weakMedium'){
     questions = questions.filter(q => red.includes(q.id) || yellow.includes(q.id));
   } else {
@@ -584,6 +801,7 @@ function runQuiz(mode, filter){
     questions = questions.sort(() => Math.random() - 0.5);
   }
 
+  passRating = {};
   cardStage.classList.toggle('tall', questions.some(q => q.qImg || q.aImg));
   quizDeckNameEl.textContent = currentDeckLabel;
   currentIndex = 0;
@@ -598,7 +816,7 @@ let answerRevealed = false;
 
 function showNextQuestion(){
   progress.textContent = `${currentIndex + 1}/${questions.length}`;
-  progressFill.style.width = `${((currentIndex) / questions.length) * 100}%`;
+  updateBar();
 
   answerRevealed = false;
   // сброс без анимации обратного переворота
@@ -607,12 +825,13 @@ function showNextQuestion(){
   flashcard.classList.remove('flipped','leaving-red','leaving-yellow','leaving-green');
   void flashcard.offsetWidth;
   flashcard.style.transition = '';
-  showAnswerBtn.style.display = 'block';
+  showAnswerBtn.classList.remove('gone');
   ratingRow.classList.remove('active');
 
   const cur = questions[currentIndex];
   setFace(questionContent, cur.q, cur.qImg);
   setFace(answerContent, cur.a, cur.aImg);
+  renderBadges(cur);
 
   flashcard.classList.add('entering');
   setTimeout(() => flashcard.classList.remove('entering'), 220);
@@ -626,7 +845,7 @@ function toggleFlip(){
   flashcard.classList.toggle('flipped');
   if (!answerRevealed && flashcard.classList.contains('flipped')){
     answerRevealed = true;
-    showAnswerBtn.style.display = 'none';
+    showAnswerBtn.classList.add('gone');
     ratingRow.classList.add('active');
   }
 }
@@ -636,6 +855,28 @@ function revealAnswer(){
 }
 flashcard.addEventListener('click', () => { if (!dragMoved) toggleFlip(); });
 showAnswerBtn.addEventListener('click', revealAnswer);
+
+function updateBar(){
+  const n = questions.length || 1;
+  let g = 0, y = 0, r = 0;
+  questions.forEach(q => {
+    const c = passRating[q.id];
+    if (c === 'green') g++; else if (c === 'yellow') y++; else if (c === 'red') r++;
+  });
+  pfG.style.width = (g / n * 100) + '%';
+  pfY.style.width = (y / n * 100) + '%';
+  pfR.style.width = (r / n * 100) + '%';
+}
+
+function renderBadges(cur){
+  const secs = quizMeta.sections || [];
+  const html = (cur.tags || []).slice(0, 2).map(id => {
+    const s = secs.find(x => x.id === id);
+    return s ? `<span class="sec-badge" style="--c:${s.color}"><i></i>${escapeHtml(s.label)}</span>` : '';
+  }).join('');
+  $('qBadges').innerHTML = html;
+  $('aBadges').innerHTML = html;
+}
 
 function updateRating(id, color){
   red = red.filter(t => t !== id);
@@ -648,7 +889,11 @@ function updateRating(id, color){
 
 function rate(color){
   if (!answerRevealed) return;
-  updateRating(questions[currentIndex].id, color);
+  const cur = questions[currentIndex];
+  updateRating(cur.id, color);
+  passRating[cur.id] = color;
+  if (quizMeta.deckId && cur.sid && cur.key) setRating(quizMeta.deckId, cur.sid, cur.key, color[0]);
+  updateBar();
 
   flashcard.style.transform = '';
   flashcard.classList.add('leaving-' + color);
@@ -657,7 +902,6 @@ function rate(color){
     if (currentIndex < questions.length){
       showNextQuestion();
     } else {
-      progressFill.style.width = '100%';
       showResults();
     }
   }, 200);
@@ -711,12 +955,8 @@ flashcard.addEventListener('touchend', (e) => {
   setTimeout(() => { dragMoved = false; }, 0);
 }, {passive:true});
 
-stopBtn.addEventListener('click', () => {
-  for (let i = currentIndex; i < questions.length; i++){
-    updateRating(questions[i].id, 'green');
-  }
-  showResults();
-});
+// Досрочное завершение: непросмотренные карточки НЕ засчитываются как «Хорошо»
+stopBtn.addEventListener('click', () => showResults());
 
 /* ============================================================
    ЭКРАН РЕЗУЛЬТАТОВ
@@ -724,17 +964,26 @@ stopBtn.addEventListener('click', () => {
 function showResults(){
   showScreen(screenResults);
   const total = originalQuestions.length || 1;
+  const rated = new Set([...red, ...yellow, ...green]);
+  const gray = originalQuestions.filter(q => !rated.has(q.id)).map(q => q.id);
   redNum.textContent = red.length;
   yellowNum.textContent = yellow.length;
   greenNum.textContent = green.length;
-  redPct.textContent = Math.round((red.length/total)*100) + '%';
-  yellowPct.textContent = Math.round((yellow.length/total)*100) + '%';
-  greenPct.textContent = Math.round((green.length/total)*100) + '%';
+  grayNum.textContent = gray.length;
+  const pct = n => Math.round((n / total) * 100) + '%';
+  redPct.textContent = pct(red.length);
+  yellowPct.textContent = pct(yellow.length);
+  greenPct.textContent = pct(green.length);
+  grayPct.textContent = pct(gray.length);
 
-  redList.innerHTML = red.map(id => `<div>${fmt(originalQuestions[id].q)}</div>`).join('') || '<div class="preview-empty">Пусто</div>';
-  yellowList.innerHTML = yellow.map(id => `<div>${fmt(originalQuestions[id].q)}</div>`).join('') || '<div class="preview-empty">Пусто</div>';
-  greenList.innerHTML = green.map(id => `<div>${fmt(originalQuestions[id].q)}</div>`).join('') || '<div class="preview-empty">Пусто</div>';
-  renderMathIn(redList); renderMathIn(yellowList); renderMathIn(greenList);
+  const list = ids => ids.map(id => `<div>${fmt(originalQuestions[id].q)}</div>`).join('') || '<div class="preview-empty">Пусто</div>';
+  redList.innerHTML = list(red);
+  yellowList.innerHTML = list(yellow);
+  greenList.innerHTML = list(green);
+  grayList.innerHTML = list(gray);
+  [redList, yellowList, greenList, grayList].forEach(renderMathIn);
+  $('grayPanel').hidden = gray.length === 0;
+  repeatSkippedBtn.hidden = gray.length === 0;
 
   repeatWeakBtn.disabled = red.length === 0;
   repeatWeakMediumBtn.disabled = (red.length === 0 && yellow.length === 0);
@@ -743,6 +992,7 @@ function showResults(){
 repeatWeakBtn.addEventListener('click', () => runQuiz(quizMode, 'weak'));
 repeatWeakMediumBtn.addEventListener('click', () => runQuiz(quizMode, 'weakMedium'));
 repeatAllBtn.addEventListener('click', () => runQuiz(quizMode, 'all'));
+repeatSkippedBtn.addEventListener('click', () => runQuiz(quizMode, 'skipped'));
 menuBtn.addEventListener('click', () => {
   showScreen(screenMenu);
   red = []; yellow = []; green = [];
@@ -758,11 +1008,27 @@ menuBtn.addEventListener('click', () => {
 /* ============================================================
    ЗАГОЛОВОК = «НА ГЛАВНУЮ» (без экрана статистики)
 ============================================================ */
-function goHome(){
+async function goHome(){
   const siteTitle = $('siteTitle');
   siteTitle.classList.remove('pulse');
   void siteTitle.offsetWidth;
   siteTitle.classList.add('pulse');
+
+  // идёт подход и уже оценено заметное число карточек — спросим, чтобы не потерять статистику
+  if (screenQuiz.classList.contains('active')){
+    const rated = Object.keys(passRating).length;
+    const need = Math.min(10, Math.ceil(questions.length / 2));
+    if (rated >= need){
+      const saved = quizMeta.deckId ? '<p>Оценки карточек авторских колод уже сохранены.</p>' : '';
+      const ok = await confirmDialog({
+        title: 'Выйти на главную?',
+        html: `<p>Статистика этого подхода (оценено ${rated} из ${questions.length}) будет потеряна.</p>
+               <p>Чтобы увидеть статистику, завершите подход досрочно: клавиша <span class="k">Esc</span> или кнопка «Завершить досрочно».</p>${saved}`,
+        ok: 'На главную', cancel: 'Остаться'
+      });
+      if (!ok) return;
+    }
+  }
 
   const libTab = document.querySelector('.tab-btn[data-tab="library"]');
   const fromLib = currentLibRef !== null || libTab.classList.contains('active');
@@ -771,6 +1037,7 @@ function goHome(){
   currentLibRef = null;
   focusDeckId = null;
   setUrl();
+  updateTitle();
   if (fromLib) libTab.click();
   window.scrollTo({top:0, behavior:'smooth'});
 }
@@ -783,6 +1050,7 @@ $('siteTitle').addEventListener('keydown', (e) => {
    КЛАВИАТУРА
 ============================================================ */
 document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || anyModalOpen()) return;
   const tag = (document.activeElement && document.activeElement.tagName) || '';
   if (tag === 'TEXTAREA' || tag === 'INPUT') return;
   if (!screenQuiz.classList.contains('active')) return;
@@ -804,15 +1072,53 @@ document.addEventListener('keydown', (e) => {
 /* ============================================================
    ТЕМА
 ============================================================ */
-if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches){
-  document.body.classList.remove('light-theme');
-  document.body.classList.add('dark-theme');
-  themeToggle.checked = true;
+const THEME_KEY = 'flashcards_theme';
+function applyTheme(dark){
+  document.body.classList.toggle('dark-theme', dark);
+  document.body.classList.toggle('light-theme', !dark);
+  themeBtn.innerHTML = dark ? ICON.sun : ICON.moon;
+  themeBtn.setAttribute('data-tip', dark ? 'Включить светлую тему' : 'Включить тёмную тему');
 }
-themeToggle.addEventListener('change', () => {
-  document.body.classList.toggle('light-theme');
-  document.body.classList.toggle('dark-theme');
+let savedTheme = null;
+try{ savedTheme = localStorage.getItem(THEME_KEY); }catch(e){}
+applyTheme(savedTheme ? savedTheme === 'dark'
+  : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+themeBtn.addEventListener('click', () => {
+  const dark = !document.body.classList.contains('dark-theme');
+  applyTheme(dark);
+  try{ localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); }catch(e){}
 });
+
+/* ============================================================
+   РАЗМЕР ШРИФТА
+============================================================ */
+const FS_KEY = 'flashcards_fs';
+const FS_STEPS = [0.85, 1, 1.15, 1.3, 1.5];
+let fsIdx = 1;
+try{
+  const v = parseInt(localStorage.getItem(FS_KEY), 10);
+  if (v >= 0 && v < FS_STEPS.length) fsIdx = v;
+}catch(e){}
+function applyFs(){
+  document.documentElement.style.setProperty('--fs', FS_STEPS[fsIdx]);
+  fsVal.textContent = Math.round(FS_STEPS[fsIdx] * 100) + '%';
+  fsMinus.disabled = fsIdx === 0;
+  fsPlus.disabled = fsIdx === FS_STEPS.length - 1;
+  try{ localStorage.setItem(FS_KEY, String(fsIdx)); }catch(e){}
+}
+fsBtn.addEventListener('click', () => {
+  fsPop.hidden = !fsPop.hidden;
+  fsBtn.setAttribute('aria-expanded', fsPop.hidden ? 'false' : 'true');
+});
+fsMinus.addEventListener('click', () => { if (fsIdx > 0){ fsIdx--; applyFs(); } });
+fsPlus.addEventListener('click', () => { if (fsIdx < FS_STEPS.length - 1){ fsIdx++; applyFs(); } });
+document.addEventListener('click', (e) => {
+  if (!fsPop.hidden && !e.target.closest('.fs-wrap')){
+    fsPop.hidden = true;
+    fsBtn.setAttribute('aria-expanded', 'false');
+  }
+});
+applyFs();
 
 /* ============================================================
    ИНИЦИАЛИЗАЦИЯ
@@ -820,6 +1126,8 @@ themeToggle.addEventListener('change', () => {
 window.addEventListener('load', () => {
   migrateOldKeys();
   loadDecks();
+  loadProgress();
+  document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ICON[el.dataset.ic] || ''; });
   const draftTerms = localStorage.getItem(STORAGE_DRAFT_TERMS);
   const draftDefs = localStorage.getItem(STORAGE_DRAFT_DEFS);
   if (draftTerms) termsArea.value = draftTerms;
@@ -831,7 +1139,9 @@ window.addEventListener('load', () => {
     $('frontHint').textContent = 'нажмите или смахните карточку, чтобы увидеть ответ';
     $('backHint').textContent = 'смахните влево/вправо/вверх, чтобы оценить, или нажмите, чтобы снова увидеть вопрос';
   }
+  updateTitle();
   bootRoute();
+  try{ if (!localStorage.getItem(WELCOME_KEY)) openModal(welcomeModal); }catch(e){}
 });
 
 })();

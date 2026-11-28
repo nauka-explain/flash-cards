@@ -23,6 +23,9 @@ img/<колода>/         картинки колоды
 | `?deck=uchenye&sub=otkrytie-uchenyj` | сразу карточки этой подколоды |
 | `...&sub=otkrytie-uchenyj&mode=random` | то же вперемешку (`forward` / `reverse` / `random`) |
 | `?deck=uchenye&sub=mix` | все подколоды вместе (только у колод с подколодами) |
+| `?deck=pribory-oge&sub=pribor-princip&section=optics,quantum` | только выбранные разделы (id разделов — в `sections` файла колоды) |
+
+Полный список ссылок — в `LINKS.md`.
 
 Id колод и подколод: `uchenye` (`uchenyj-otkrytiya`, `otkrytie-uchenyj`),
 `pribory-oge` (`pribor-naznachenie`, `pribor-princip`, `naznachenie-pribor`, `princip-pribor`),
@@ -44,3 +47,12 @@ FlashLib.register({
 ```
 `q` — лицевая сторона, `a` — оборотная; `qImg` / `aImg` — картинка на соответствующей стороне; `\n` — перенос строки.
 2. Добавьте строку `{id:'my-deck', file:'decks/my-deck.js'}` в `decks/manifest.js`.
+
+## Разделы
+В колоде можно описать `sections: [{id, label, color}]`, а у карточки указать `tags: ['id']` (можно несколько).
+Тогда в библиотеке появятся чипы разделов, на карточке — цветной бейдж, а в ссылке — параметр `section`.
+
+## Что хранится в браузере
+`flashcards_decks_v2`, `flashcards_draft_*` (ваши колоды и черновик), `flashcards_progress_v1` (оценки карточек авторских колод),
+`flashcards_theme`, `flashcards_fs` (тема и размер шрифта), `flashcards_welcomed_v1` (приветствие уже показано).
+Ключ карточки в прогрессе — хеш её текста: если вы поменяете текст карточки в колоде, прогресс по ней начнётся заново.
