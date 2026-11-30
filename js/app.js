@@ -41,7 +41,7 @@ const screenMenu = $('screen-menu'), screenQuiz = $('screen-quiz'), screenResult
 const quizDeckNameEl = $('quizDeckName');
 const progress = $('progress');
 const pfG = $('pfG'), pfY = $('pfY'), pfR = $('pfR');
-const flashcard = $('flashcard');
+const flashcard = $('flashcard'), cardMotion = $('cardMotion');
 const questionContent = $('questionContent'), answerContent = $('answerContent');
 const showAnswerBtn = $('showAnswerBtn'), ratingRow = $('ratingRow');
 const redBtn = $('redBtn'), yellowBtn = $('yellowBtn'), greenBtn = $('greenBtn');
@@ -239,6 +239,7 @@ function updateTitle(){
 function showScreen(name){
   [screenMenu, screenQuiz, screenResults].forEach(s => s.classList.remove('active'));
   name.classList.add('active');
+  document.body.classList.toggle('quiz-mode', name !== screenMenu);
   updateTitle();
 }
 
@@ -580,7 +581,7 @@ function buildRow(deck, sub, onChange){
   const hasImg = cards.some(c => c.qImg || c.aImg);
 
   const row = document.createElement('div');
-  row.className = 'sub-row';
+  row.className = 'sub-row' + (sub.id === 'mix' ? ' all' : '');
 
   const main = document.createElement('div');
   if (!deck.flat){
@@ -619,8 +620,8 @@ function buildRow(deck, sub, onChange){
   sh.disabled = !cards.length;
   act.appendChild(sh);
   const weak = st.r + st.y;
-  if (weak) act.appendChild(mkBtn('btn btn-warn', `Слабые · ${weak}`, () => startLib(deck, sub, 'random', {weak:true})));
-  if (!hasImg && cards.length) act.appendChild(iconBtn('edit', 'Открыть в редакторе', () => openInEditor(sub.id === 'mix' || deck.flat ? deck.name : sub.name, cards)));
+  if (weak) act.appendChild(mkBtn('btn btn-warn', `Слабые ${weak}`, () => startLib(deck, sub, 'random', {weak:true})));
+  if (!hasImg && cards.length) act.appendChild(iconBtn('edit', 'Открыть в редакторе', () => openInEditor(sub.id === 'mix' || deck.flat ? deck.name : sub.name, cards), 'edit'));
   act.appendChild(iconBtn('link', 'Скопировать ссылку', () => copyLink(buildLink(deck.id, sub.id, null, selTags[deck.id] || []))));
   if (hasProgress(deck, sub)) act.appendChild(iconBtn('reset', 'Сбросить прогресс', () => resetProgress(deck, sub, onChange), 'reset'));
   row.appendChild(act);
@@ -640,7 +641,7 @@ function toggleSection(deck, id){
 
 function renderGroup(deck){
   const card = document.createElement('div');
-  card.className = 'library-card';
+  card.className = 'library-card' + (deck.flat ? ' flat' : '');
 
   const head = document.createElement('div');
   head.className = 'lib-head';
@@ -692,7 +693,10 @@ function renderGroup(deck){
 
     list.innerHTML = '';
     deck.subdecks.forEach(sub => list.appendChild(buildRow(deck, sub, refresh)));
-    if (deck.subdecks.length > 1) list.appendChild(buildRow(deck, mixSub, refresh));
+    const hasMix = deck.subdecks.length > 1;
+    if (hasMix) list.appendChild(buildRow(deck, mixSub, refresh));
+    // подколоды делят высоту поровну, строка «все вместе» — по содержимому: карточки разных колод выравниваются
+    list.style.gridTemplateRows = deck.flat ? '' : `repeat(${Math.ceil(deck.subdecks.length / 2)}, 1fr)` + (hasMix ? ' auto' : '');
   };
   refresh();
   libraryGrid.appendChild(card);
@@ -819,12 +823,16 @@ function showNextQuestion(){
   updateBar();
 
   answerRevealed = false;
-  // сброс без анимации обратного переворота
-  flashcard.style.transition = 'none';
-  flashcard.style.transform = '';
-  flashcard.classList.remove('flipped','leaving-red','leaving-yellow','leaving-green');
-  void flashcard.offsetWidth;
-  flashcard.style.transition = '';
+  // Сброс карточки без анимации (иначе она на миг «переворачивается» обратно)
+  cardMotion.classList.add('no-anim');
+  cardMotion.classList.remove('leaving','dragging','snap');
+  cardMotion.style.translate = '';
+  cardMotion.style.rotate = '';
+  cardMotion.style.removeProperty('--tint-c');
+  cardMotion.style.removeProperty('--tint-o');
+  cardMotion.style.removeProperty('--ex');
+  cardMotion.style.removeProperty('--ey');
+  flashcard.classList.remove('flipped');
   showAnswerBtn.classList.remove('gone');
   ratingRow.classList.remove('active');
 
@@ -833,15 +841,15 @@ function showNextQuestion(){
   setFace(answerContent, cur.a, cur.aImg);
   renderBadges(cur);
 
-  flashcard.classList.add('entering');
-  setTimeout(() => flashcard.classList.remove('entering'), 220);
+  cardMotion.classList.add('entering');
+  requestAnimationFrame(() => requestAnimationFrame(() => cardMotion.classList.remove('no-anim')));
+  setTimeout(() => cardMotion.classList.remove('entering'), 230);
 }
 
 // Клик по карточке переворачивает её в любую сторону. Кнопки оценки,
 // once открыты, остаются доступны независимо от того, какая сторона
 // сейчас видна — можно снова посмотреть вопрос и вернуться к ответу.
 function toggleFlip(){
-  flashcard.style.transform = '';
   flashcard.classList.toggle('flipped');
   if (!answerRevealed && flashcard.classList.contains('flipped')){
     answerRevealed = true;
@@ -887,72 +895,124 @@ function updateRating(id, color){
   else if (color === 'green') green.push(id);
 }
 
-function rate(color){
-  if (!answerRevealed) return;
+const TINT = {green:'#4a9a63', yellow:'#d3a62f', red:'#cf5446'};
+let rating = false;
+
+function rate(color, swipe){
+  if (!answerRevealed || rating) return;
+  rating = true;
   const cur = questions[currentIndex];
   updateRating(cur.id, color);
   passRating[cur.id] = color;
   if (quizMeta.deckId && cur.sid && cur.key) setRating(quizMeta.deckId, cur.sid, cur.key, color[0]);
   updateBar();
 
-  flashcard.style.transform = '';
-  flashcard.classList.add('leaving-' + color);
+  // улёт карточки: после свайпа — дальше по ходу движения, после кнопки — небольшой сдвиг
+  const ex = swipe ? swipe.ex : ({red:-44, green:44, yellow:0})[color];
+  const ey = swipe ? swipe.ey : (color === 'yellow' ? -32 : 0);
+  cardMotion.style.setProperty('--ex', ex + 'px');
+  cardMotion.style.setProperty('--ey', ey + 'px');
+  cardMotion.style.setProperty('--tint-c', TINT[color]);
+  cardMotion.style.setProperty('--tint-o', swipe ? '0.4' : '0.3');
+  cardMotion.classList.remove('dragging', 'snap');
+  cardMotion.classList.add('leaving');
   currentIndex++;
   setTimeout(() => {
-    if (currentIndex < questions.length){
-      showNextQuestion();
-    } else {
-      showResults();
-    }
+    rating = false;
+    if (currentIndex < questions.length) showNextQuestion();
+    else showResults();
   }, 200);
 }
 redBtn.addEventListener('click', () => rate('red'));
 yellowBtn.addEventListener('click', () => rate('yellow'));
 greenBtn.addEventListener('click', () => rate('green'));
 
-/* ---- Touch: swipe to flip / rate ---- */
+/* ---- Касания: смахивание для оценки (вправо — хорошо, влево — плохо, вверх — средне) ----
+   Двигаем обёртку свойствами translate/rotate (а не transform карточки):
+   они не конфликтуют с 3D-переворотом, без transition во время движения, а
+   touch-action:none не даёт странице прокручиваться под пальцем. */
 let dragging = false, dragMoved = false, dragStartX = 0, dragStartY = 0;
+let dragDx = 0, dragDy = 0, dragRaf = 0;
 const SWIPE_THRESHOLD = 70;
 
-function cardBaseRotation(){
-  return flashcard.classList.contains('flipped') ? 180 : 0;
+function dragDirection(dx, dy){
+  if (Math.abs(dy) > Math.abs(dx) && dy < 0) return 'yellow';
+  if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? 'green' : 'red';
+  return null;
 }
 
-flashcard.addEventListener('touchstart', (e) => {
-  if (!screenQuiz.classList.contains('active')) return;
+function paintDrag(){
+  dragRaf = 0;
+  cardMotion.style.translate = `${dragDx}px ${dragDy * 0.35}px`;
+  cardMotion.style.rotate = `${dragDx / 28}deg`;
+  const dir = dragDirection(dragDx, dragDy);
+  const dist = dir === 'yellow' ? -dragDy : Math.abs(dragDx);
+  cardMotion.style.setProperty('--tint-c', dir ? TINT[dir] : 'transparent');
+  cardMotion.style.setProperty('--tint-o', String(Math.min(1, dist / SWIPE_THRESHOLD) * 0.4));
+}
+
+function snapBack(){
+  if (dragRaf){ cancelAnimationFrame(dragRaf); dragRaf = 0; }
+  cardMotion.classList.remove('dragging');
+  cardMotion.classList.add('snap');
+  cardMotion.style.translate = '';
+  cardMotion.style.rotate = '';
+  cardMotion.style.setProperty('--tint-o', '0');
+  setTimeout(() => cardMotion.classList.remove('snap'), 240);
+}
+
+cardMotion.addEventListener('touchstart', (e) => {
+  if (!screenQuiz.classList.contains('active') || rating) return;
   dragging = true; dragMoved = false;
+  dragDx = 0; dragDy = 0;
   dragStartX = e.touches[0].clientX;
   dragStartY = e.touches[0].clientY;
+  cardMotion.classList.remove('snap');
+  cardMotion.classList.add('dragging');
 }, {passive:true});
 
-flashcard.addEventListener('touchmove', (e) => {
+cardMotion.addEventListener('touchmove', (e) => {
   if (!dragging) return;
   const dx = e.touches[0].clientX - dragStartX;
   const dy = e.touches[0].clientY - dragStartY;
   if (Math.abs(dx) > 8 || Math.abs(dy) > 8) dragMoved = true;
-  if (!answerRevealed) return; // до открытия ответа карточка не тянется, только тап
-  flashcard.style.transform = `rotateY(${cardBaseRotation()}deg) translate(${dx}px, ${dy*0.4}px) rotate(${dx/22}deg)`;
-}, {passive:true});
+  if (e.cancelable && dragMoved) e.preventDefault();
+  if (!answerRevealed) return; // до открытия ответа карточка не тянется, только тап/смах = переворот
+  dragDx = dx; dragDy = dy;
+  if (!dragRaf) dragRaf = requestAnimationFrame(paintDrag);
+}, {passive:false});
 
-flashcard.addEventListener('touchend', (e) => {
+cardMotion.addEventListener('touchend', (e) => {
   if (!dragging) return;
   dragging = false;
-  const dx = (e.changedTouches[0].clientX - dragStartX);
-  const dy = (e.changedTouches[0].clientY - dragStartY);
+  const dx = e.changedTouches[0].clientX - dragStartX;
+  const dy = e.changedTouches[0].clientY - dragStartY;
+  if (dragRaf){ cancelAnimationFrame(dragRaf); dragRaf = 0; }
+  cardMotion.classList.remove('dragging');
 
   if (!answerRevealed){
     if (dragMoved) toggleFlip();
-    return;
-  }
-
-  if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)){
-    rate(dx < 0 ? 'red' : 'green');
-  } else if (dy < -SWIPE_THRESHOLD && Math.abs(dy) > Math.abs(dx)){
-    rate('yellow');
   } else {
-    flashcard.style.transform = '';
+    let dir = null;
+    if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)) dir = dx > 0 ? 'green' : 'red';
+    else if (dy < -SWIPE_THRESHOLD && Math.abs(dy) > Math.abs(dx)) dir = 'yellow';
+    if (dir){
+      // фиксируем положение, с которого карточка улетит
+      cardMotion.style.translate = `${dx}px ${dy * 0.35}px`;
+      cardMotion.style.rotate = `${dx / 28}deg`;
+      rate(dir, {ex: dx * 1.6, ey: dy * 0.6});
+    } else {
+      snapBack();
+    }
   }
-  setTimeout(() => { dragMoved = false; }, 0);
+  setTimeout(() => { dragMoved = false; }, 350);
+}, {passive:true});
+
+cardMotion.addEventListener('touchcancel', () => {
+  if (!dragging) return;
+  dragging = false;
+  snapBack();
+  setTimeout(() => { dragMoved = false; }, 350);
 }, {passive:true});
 
 // Досрочное завершение: непросмотренные карточки НЕ засчитываются как «Хорошо»
