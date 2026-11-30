@@ -66,6 +66,7 @@ const modals = [welcomeModal, rulesModal, confirmModal];
 const WELCOME_KEY = 'flashcards_welcomed_v1';
 let confirmResolve = null;
 
+const isTouch = () => !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
 const anyModalOpen = () => modals.some(m => m.classList.contains('open'));
 function openModal(m){ m.classList.add('open'); }
 function markWelcomed(){ try{ localStorage.setItem(WELCOME_KEY, '1'); }catch(e){} }
@@ -437,6 +438,8 @@ function loadProgress(){
 function saveProgress(){
   try{ localStorage.setItem(STORAGE_PROGRESS, JSON.stringify(progressDB)); }catch(e){}
 }
+loadProgress();   // читаем сразу, не дожидаясь события load
+
 function hashStr(s){
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
@@ -533,7 +536,7 @@ function hasProgress(deck, sub){
 function startLib(deck, sub, mode, opts){
   opts = opts || {};
   let cards = visibleCards(deck, sub);
-  if (opts.weak) cards = cards.filter(c => ['r','y'].includes(getRating(deck.id, c.sid, c.key)));
+  if (opts.weak) cards = cards.filter(c => getRating(deck.id, c.sid, c.key) === 'r');
   if (!cards.length){ toast('Нет подходящих карточек', 'error'); return; }
   const tags = selTags[deck.id] || [];
   currentLibRef = {deck: deck.id, sub: sub.id};
@@ -613,14 +616,22 @@ function buildRow(deck, sub, onChange){
 
   const act = document.createElement('div');
   act.className = 'lib-actions';
+  // «Изучать»; если есть слабые карточки, справа к кнопке прирастает красный квадрат с их числом
+  const split = document.createElement('div');
+  split.className = 'split' + (st.r ? ' has-weak' : '');
   const go = mkBtn('btn btn-primary', 'Изучать', () => startLib(deck, sub, 'forward'));
   go.disabled = !cards.length;
-  act.appendChild(go);
+  split.appendChild(go);
+  if (st.r){
+    const wb = mkBtn('btn-weak', String(st.r), () => startLib(deck, sub, 'random', {weak:true}));
+    wb.setAttribute('data-tip', `Слабые карточки: ${st.r}`);
+    wb.setAttribute('aria-label', `Учить только слабые карточки (${st.r})`);
+    split.appendChild(wb);
+  }
+  act.appendChild(split);
   const sh = iconBtn('shuffle', 'Вперемешку', () => startLib(deck, sub, 'random'));
   sh.disabled = !cards.length;
   act.appendChild(sh);
-  const weak = st.r + st.y;
-  if (weak) act.appendChild(mkBtn('btn btn-warn', `Слабые ${weak}`, () => startLib(deck, sub, 'random', {weak:true})));
   if (!hasImg && cards.length) act.appendChild(iconBtn('edit', 'Открыть в редакторе', () => openInEditor(sub.id === 'mix' || deck.flat ? deck.name : sub.name, cards), 'edit'));
   act.appendChild(iconBtn('link', 'Скопировать ссылку', () => copyLink(buildLink(deck.id, sub.id, null, selTags[deck.id] || []))));
   if (hasProgress(deck, sub)) act.appendChild(iconBtn('reset', 'Сбросить прогресс', () => resetProgress(deck, sub, onChange), 'reset'));
@@ -896,11 +907,19 @@ function updateRating(id, color){
 }
 
 const TINT = {green:'#4a9a63', yellow:'#d3a62f', red:'#cf5446'};
+const ratingBtns = {red:redBtn, yellow:yellowBtn, green:greenBtn};
+function pressAnim(el){
+  el.classList.remove('pressed');
+  void el.offsetWidth;
+  el.classList.add('pressed');
+  setTimeout(() => el.classList.remove('pressed'), 260);
+}
 let rating = false;
 
 function rate(color, swipe){
   if (!answerRevealed || rating) return;
   rating = true;
+  pressAnim(ratingBtns[color]);
   const cur = questions[currentIndex];
   updateRating(cur.id, color);
   passRating[cur.id] = color;
@@ -1083,7 +1102,7 @@ async function goHome(){
       const ok = await confirmDialog({
         title: 'Выйти на главную?',
         html: `<p>Статистика этого подхода (оценено ${rated} из ${questions.length}) будет потеряна.</p>
-               <p>Чтобы увидеть статистику, завершите подход досрочно: клавиша <span class="k">Esc</span> или кнопка «Завершить досрочно».</p>${saved}`,
+               <p>Чтобы увидеть статистику, завершите подход досрочно: ${isTouch() ? 'кнопка «Завершить досрочно» под карточкой' : 'клавиша <span class="k">Esc</span> или кнопка «Завершить досрочно»'}.</p>${saved}`,
         ok: 'На главную', cancel: 'Остаться'
       });
       if (!ok) return;
@@ -1195,9 +1214,9 @@ window.addEventListener('load', () => {
   updateEditor();
   renderDeckList();
 
-  if (window.matchMedia && window.matchMedia('(pointer:coarse)').matches){
-    $('frontHint').textContent = 'нажмите или смахните карточку, чтобы увидеть ответ';
-    $('backHint').textContent = 'смахните влево/вправо/вверх, чтобы оценить, или нажмите, чтобы снова увидеть вопрос';
+  if (isTouch()){
+    $('frontHint').innerHTML = 'нажмите или смахните карточку,<br>чтобы увидеть ответ';
+    $('backHint').innerHTML = 'смахните влево/вправо/вверх, чтобы оценить,<br>или нажмите, чтобы снова увидеть вопрос';
   }
   updateTitle();
   bootRoute();
